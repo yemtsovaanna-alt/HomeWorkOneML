@@ -73,12 +73,31 @@ def unwrap_estimator_for_weights(model: Any) -> Any:
     return model
 
 
+def unbundle_artifact(obj: Any) -> Tuple[Any, Optional[List[str]]]:
+    """Unwrap a bundled artifact like {'model': ..., 'features': [...]} if provided.
+    Returns (model, features_list_or_None).
+    """
+    try:
+        if isinstance(obj, dict):
+            model = obj.get("model") or obj.get("estimator") or obj.get("pipeline") or obj.get("clf")
+            feats = obj.get("features") or obj.get("feature_names")
+            if feats is not None and not isinstance(feats, (list, tuple)):
+                try:
+                    feats = list(feats)
+                except Exception:
+                    feats = None
+            return model if model is not None else obj, list(feats) if feats is not None else None
+    except Exception:
+        pass
+    return obj, None
+
+
 # ---------- sidebar ----------
 st.sidebar.header("Загрузка данных и модели")
 
 # Optional defaults from repo outputs
 DEFAULT_DATA_PATH = "data/derived/data.csv"
-DEFAULT_MODEL_PATH = "data/derived/model.joblib"
+DEFAULT_MODEL_PATH = "data/derived/model.pkl"
 DEFAULT_FEATURES_PATH = "data/derived/features.joblib"
 ALT_DATA_PATH = "HW/data/derived/data.csv"
 ALT_MODEL_PATH = "HW/data/derived/model.joblib"
@@ -116,10 +135,15 @@ elif os.path.exists(ALT_MODEL_PATH):
     model_source = ALT_MODEL_PATH
 if model_source is not None:
     try:
-        model = load_joblib(model_source)
+        loaded = load_joblib(model_source)
+        # Support bundled .pkl/.joblib dicts with {'model': ..., 'features': ...}
+        model, bundled_features = unbundle_artifact(loaded)
         st.sidebar.success("Модель загружена ✅")
         if model_file is None and isinstance(model_source, str):
             st.sidebar.info(f"Использован файл по умолчанию: {model_source}")
+        if features_list is None and bundled_features:
+            features_list = bundled_features
+            st.sidebar.info("Список признаков взят из загруженного артефакта (.pkl/.joblib) ✨")
     except Exception as e:
         st.sidebar.error(f"Не удалось загрузить модель: {e}")
 
