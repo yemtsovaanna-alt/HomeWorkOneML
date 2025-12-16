@@ -125,6 +125,13 @@ if data_source is not None:
     except Exception as e:
         st.sidebar.error(f"Не удалось прочитать CSV: {e}")
 
+"""
+Подготовим контейнер для списка признаков до загрузки модели, чтобы можно было
+подхватить его из .pkl/.joblib бандла и использовать дальше в UI.
+"""
+features_list: Optional[List[str]] = None
+features_source = None
+
 model: Optional[Any] = None
 model_source = None
 if model_file is not None:
@@ -147,8 +154,6 @@ if model_source is not None:
     except Exception as e:
         st.sidebar.error(f"Не удалось загрузить модель: {e}")
 
-features_list: Optional[List[str]] = None
-features_source = None
 if features_file is not None:
     features_source = features_file
 elif os.path.exists(DEFAULT_FEATURES_PATH):
