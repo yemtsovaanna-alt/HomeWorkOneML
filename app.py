@@ -62,15 +62,45 @@ def safe_predict(model: Any, X: pd.DataFrame) -> Tuple[np.ndarray, Optional[np.n
 
 
 def unwrap_estimator_for_weights(model: Any) -> Any:
-    """If a Pipeline is provided, try to unwrap to the final estimator with coef_."""
-    if hasattr(model, "coef_"):
-        return model
-    # sklearn Pipeline-compatible
-    if hasattr(model, "steps") and isinstance(getattr(model, "steps"), list):
-        for name, step in reversed(model.steps):
-            if hasattr(step, "coef_"):
-                return step
-    return model
+    """Recursively unwrap nested estimators (Pipelines, searches, wrappers)
+    to find an estimator exposing coef_. If none found, return the original.
+    """
+    visited = set()
+
+    def _dig(obj: Any) -> Any:
+        # stop on coef_
+        if hasattr(obj, "coef_"):
+            return obj
+
+        oid = id(obj)
+        if oid in visited:
+            return obj
+        visited.add(oid)
+
+        # sklearn Pipeline or compatible (search reversed for last estimator)
+        if hasattr(obj, "steps") and isinstance(getattr(obj, "steps"), list):
+            for _, step in reversed(obj.steps):
+                candidate = _dig(step)
+                if hasattr(candidate, "coef_"):
+                    return candidate
+
+        # GridSearchCV / RandomizedSearchCV
+        for attr in ("best_estimator_", "estimator"):
+            if hasattr(obj, attr):
+                candidate = _dig(getattr(obj, attr))
+                if hasattr(candidate, "coef_"):
+                    return candidate
+
+        # Common wrappers
+        for attr in ("final_estimator", "final_estimator_", "base_estimator", "classifier", "regressor"):
+            if hasattr(obj, attr):
+                candidate = _dig(getattr(obj, attr))
+                if hasattr(candidate, "coef_"):
+                    return candidate
+
+        return obj
+
+    return _dig(model)
 
 
 def unbundle_artifact(obj: Any) -> Tuple[Any, Optional[List[str]]]:
